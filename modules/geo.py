@@ -24,8 +24,8 @@ def area_polygons(area_type):
 
 def find_area(area_type, lat, lon):
     """Return the area number that contains the clicked point, or None if the click is outside all areas."""
-    point = Point(lon, lat)                     # shapely uses (x, y) = (longitude, latitude)
+    point = Point(lon, lat)                    
     for number, polygon in area_polygons(area_type):
-        if polygon.covers(point):               # covers() also counts points on the border
+        if polygon.covers(point):               
             return number
     return None

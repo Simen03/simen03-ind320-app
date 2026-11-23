@@ -13,20 +13,19 @@ from sklearn.preprocessing import StandardScaler
 from statsmodels.tsa.seasonal import STL
 from modules.style import COLORS, LAYOUT
 
-
 def spc_outliers(series, cutoff=0.01, n_std=3.0, label="Temperature", unit="°C"):
     """SPC outlier detection on DCT high-pass filtered data (SATV).
     cutoff: fraction of DCT coefficients treated as low-frequency (seasonal) and removed.
     n_std:  number of robust standard deviations for the control limits.
     label, unit: name and unit of the weather property, used in the plot and the outlier table."""
     x = series.to_numpy()
-    coefs = dct(x, norm="ortho")                 # time series -> cosine coefficients
-    k = int(cutoff * len(coefs))                 # number of low-frequency coefficients to remove
+    coefs = dct(x, norm="ortho")                 
+    k = int(cutoff * len(coefs))                 
 
     # Low-pass: keep only the first k coefficients -> slow/seasonal part
     low = coefs.copy(); low[k:] = 0
     trend = idct(low, norm="ortho")
-    satv = x - trend                             # high-pass = original - low-pass (SATV)
+    satv = x - trend                          
 
     # Robust centre and spread of the SATV, and limits moved back to the original scale
     med = np.median(satv)
@@ -74,11 +73,11 @@ def lof_anomalies(series, contamination=0.01, n_neighbors=20, label="Temperature
                "min": float(series[is_out].min()), "max": float(series[is_out].max())}
     return fig, summary, series[is_out].to_frame(label)
 
-
+# STL decomposition
 def stl_plot(series, period=52, seasonal=13, trend=89, robust=True):
     """STL decomposition of weekly filling level, shown as four panels with a shared time axis.
     seasonal and trend must be odd integers."""
-    s = series.asfreq("W-SUN").interpolate()     # regular weekly index (Sundays)
+    s = series.asfreq("W-SUN").interpolate()     
     res = STL(s, period=period, seasonal=seasonal, trend=trend, robust=robust).fit()
 
     fig = make_subplots(rows=4, cols=1, shared_xaxes=True, vertical_spacing=0.04,
@@ -95,10 +94,9 @@ def stl_plot(series, period=52, seasonal=13, trend=89, robust=True):
 def spectrogram_plot(series, window_length=104, overlap=78):
     """Spectrogram of weekly data as a heatmap. window_length and overlap are in weeks."""
     s = series.asfreq("W-SUN").interpolate()
-    # fs=52 samples per year -> frequencies in cycles per year
     f, t, Sxx = spectrogram(s.to_numpy(), fs=52,
                             nperseg=window_length, noverlap=overlap, detrend="linear")
-    times = s.index[0] + pd.to_timedelta(t * 365.25, unit="D")   # years from start -> dates
+    times = s.index[0] + pd.to_timedelta(t * 365.25, unit="D")   
 
     # Power in decibels, so both strong and weak frequencies are visible
     fig = go.Figure(go.Heatmap(x=times, y=f, z=10 * np.log10(Sxx + 1e-12),

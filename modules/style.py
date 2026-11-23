@@ -2,7 +2,7 @@ import streamlit as st
 
 # Common colours for all Plotly figures, chosen to match the theme in .streamlit/config.toml
 COLORS = {
-    "main": "#1f6fb2",       # main data series (same as primaryColor in the theme)
+    "main": "#1f6fb2",       # main data series 
     "secondary": "#7fb3d5",  # secondary series, e.g. STL residuals
     "limit": "#8a8f98",      # control limits and reference lines
     "outlier": "#e4572e",    # outliers and anomalies (contrasting colour)

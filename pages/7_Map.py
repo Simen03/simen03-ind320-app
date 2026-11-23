@@ -13,7 +13,7 @@ from modules.controls import AREA_NUMBERS, area_label, get_selection, select_are
 from modules.geo import find_area, load_geojson
 from modules.reservoir_data import load_reservoirs
 from modules.style import COLORS, LAYOUT, page_header
-from modules.weather import WEATHER_VARS, load_weather
+from modules.weather import WEATHER_VARS, SUMMARY_VARS, load_weather
 
 page_header("Map and area selection", "Explore",
             "Colour the areas by filling level or weather for a chosen week. "
@@ -24,7 +24,7 @@ start, end, area_type, _ = get_selection()
 
 df = load_reservoirs(start, end)
 
-# ---------- Local controls, grouped in a frame ----------
+
 with st.container(border=True):
     c1, c2 = st.columns([3, 2])
     colour_by = c1.radio("Colour areas by", ["Price area", "Water area", "Weather property"],
@@ -33,7 +33,7 @@ with st.container(border=True):
         prop = c2.selectbox("Weather property", list(WEATHER_VARS),
                             format_func=lambda v: WEATHER_VARS[v][0], key="map_property")
 
-    # Time selector: one of the weeks in the global interval (weeks end on Sunday, as in Magasinstatistikk).
+    # Time selector: one of the weeks in the global interval (weeks end on Sunday).
     # Stored in the session state, so the forecast page can use the same time.
     weeks = list(pd.to_datetime(sorted(df["date_Id"].unique())))
     if not weeks:
@@ -53,10 +53,10 @@ if colour_by == "Price area":
 elif colour_by == "Water area":
     map_type = "VASS"
 else:
-    map_type = area_type if area_type in ("EL", "VASS") else "EL"   # Norway total has no sub-areas
+    map_type = area_type if area_type in ("EL", "VASS") else "EL"   
 
-# ---------- Weekly time series for every area ----------
-series = {}                                     # area number -> weekly series
+
+series = {}                                     
 if colour_by in ("Price area", "Water area"):
     label, unit = "Filling level", "%"
     for number, g in df[df["region_type"] == map_type].groupby("region_number"):
@@ -69,7 +69,7 @@ else:
             w.index = w.index.tz_convert("Europe/Oslo").tz_localize(None)    # UTC -> Norwegian time
             # Weekly total for precipitation, weekly mean for the other properties
             weekly = w.resample("W-SUN")
-            series[number] = weekly.sum() if prop == "precipitation" else weekly.mean()
+            series[number] = weekly.sum() if prop in SUMMARY_VARS else weekly.mean()
     except Exception as e:
         st.error(f"Could not download weather data from open-meteo: {e}")
         st.stop()
@@ -78,20 +78,20 @@ else:
 values = {n: s.get(week) for n, s in series.items() if pd.notna(s.get(week))}
 selected = st.session_state.get("region_number") if st.session_state.get("area_type") == map_type else None
 
-# ---------- Map ----------
+# Color scale for the map: from light blue (low) to dark blue (high), with a caption
 vmin = min(values.values()) if values else 0
 vmax = max(values.values()) if values else 1
 cmap = LinearColormap(["#deebf7", COLORS["main"]], vmin=vmin, vmax=vmax if vmax > vmin else vmin + 1,
                       caption=f"{label} ({unit})")
 
 
-# Copy the cached GeoJSON before adding values to it (cached objects must not be changed)
+# Copy the cached GeoJSON before adding values to it 
 geojson = copy.deepcopy(load_geojson(map_type))
 for feature in geojson["features"]:
     v = values.get(feature["properties"]["number"])
     feature["properties"]["value"] = "no data" if v is None else f"{v:.1f} {unit}"
 
-
+# Style function for the GeoJSON layer: fill colour by value, outline thicker and in a contrast colour for the selected area
 def style(feature):
     """Transparent fill coloured by value; thicker outline in a contrast colour for the selected area."""
     number = feature["properties"]["number"]
@@ -114,7 +114,8 @@ folium.GeoJson(
 ).add_to(m)
 cmap.add_to(m)
 
-# ---------- Elevation of sample points (bonus: open-meteo elevation API) ----------
+# Elevation sample points for the selected area, if requested. 
+# The elevation API is free but has a rate limit, so we only request it when the user wants to see it.
 points = None
 if show_elevation and selected is not None:
     try:
@@ -140,7 +141,6 @@ with map_col:
     # Only the last click is returned, so the app does not rerun when the map is moved or zoomed
     out = st_folium(m, height=520, use_container_width=True, returned_objects=["last_clicked"], key="map")
 
-# ---------- Handle clicks ----------
 # Only react to a NEW click; st_folium returns the last click again on every rerun
 clicked = (out or {}).get("last_clicked")
 if clicked and clicked != st.session_state.get("last_map_click"):
@@ -149,7 +149,9 @@ if clicked and clicked != st.session_state.get("last_map_click"):
     if number is not None:
         select_area_on_map(map_type, number)                                # redraw with the new outline and plots
 
-# ---------- Side panel: selected area with its time series ----------
+# Show the selected area and its value, or a message if no area is selected. 
+# Also show elevation at the last clicked point and mean elevation of the sample points, if available. 
+# Finally, show a time series of the selected area with a dashed line at the chosen week.
 with side_col:
     if selected is None:
         st.info("Click an area on the map to select it.")
@@ -180,7 +182,7 @@ with side_col:
             st.plotly_chart(fig_line)
             st.caption("The dashed line marks the chosen week.")
 
-# ---------- Distribution of elevation in the selected area ----------
+# 
 if points is not None:
     fig_elev = px.histogram(points, x="elevation", nbins=20, color_discrete_sequence=[COLORS["main"]],
                             labels={"elevation": "Elevation (m)"})

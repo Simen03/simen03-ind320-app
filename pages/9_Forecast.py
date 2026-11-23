@@ -16,10 +16,17 @@ page_header("Forecast of reservoir filling", "Predictive",
 start, end, area_type, number = get_selection()
 name = area_label(area_type, number)
 
-# Selectable exogenous variables: weather from open-meteo and exchange rates from Norges Bank
-EXOG_LABELS = {**{k: v[0] for k, v in WEATHER_VARS.items()}, "EUR": "EUR/NOK", "USD": "USD/NOK"}
+# Selectable exogenous variables: the weather variables that affect inflow to the reservoirs,
+# and exchange rates from Norges Bank
+EXOG_LABELS = {
+    "temperature_2m": "Temperature",
+    "precipitation": "Precipitation",
+    "snowfall": "Snowfall",
+    "EUR": "EUR/NOK",
+    "USD": "USD/NOK",
+}
 
-# ---------- Time frame, synced with the map ----------
+# Time frame for the forecast
 weeks = list(pd.to_datetime(sorted(load_reservoirs(start, end)["date_Id"].unique())))
 if not weeks:
     st.warning("No data in the selected interval.")
@@ -36,21 +43,24 @@ with st.container(border=True):
     history_years = c2.slider("Training history (years)", 1, 10, DEFAULTS["history_years"])
     horizon = c3.slider("Forecast horizon (weeks)", 4, 52, DEFAULTS["horizon"])
 
-# ---------- Model settings ----------
+# Model parameters: the defaults are the best settings from the notebook tests
 with st.container(border=True):
     st.markdown("**Model**")
     exog = st.multiselect("Exogenous variables", list(EXOG_LABELS), default=list(DEFAULTS["exog"]),
                           format_func=EXOG_LABELS.get)
-    c = st.columns(7)
-    p = c[0].number_input("p (AR)", 0, 5, DEFAULTS["p"], help="Number of previous weeks used")
-    d = c[1].number_input("d (differencing)", 0, 2, DEFAULTS["d"], help="Model the change instead of the level")
-    q = c[2].number_input("q (MA)", 0, 5, DEFAULTS["q"], help="Number of previous forecast errors used")
-    m = c[3].number_input("m (season length)", 1, 52, DEFAULTS["m"], help="52 = one year of weeks")
-    sp = c[4].number_input("sp (seasonal AR)", 0, 2, DEFAULTS["sp"], help="Use the same week in earlier years")
-    sd = c[5].number_input("sd (seasonal diff.)", 0, 1, DEFAULTS["sd"])
-    sq = c[6].number_input("sq (seasonal MA)", 0, 2, DEFAULTS["sq"])
 
-# ---------- Data and forecast ----------
+    # Model parameters are hidden by default; the defaults are the best settings from the notebook tests
+    with st.expander("Advanced model settings (SARIMA orders)"):
+        c = st.columns(7)
+        p = c[0].number_input("p (AR)", 0, 5, DEFAULTS["p"], help="Number of previous weeks used")
+        d = c[1].number_input("d (differencing)", 0, 2, DEFAULTS["d"], help="Model the change instead of the level")
+        q = c[2].number_input("q (MA)", 0, 5, DEFAULTS["q"], help="Number of previous forecast errors used")
+        m = c[3].number_input("m (season length)", 1, 52, DEFAULTS["m"], help="52 = one year of weeks")
+        sp = c[4].number_input("sp (seasonal AR)", 0, 2, DEFAULTS["sp"], help="Use the same week in earlier years")
+        sd = c[5].number_input("sd (seasonal diff.)", 0, 1, DEFAULTS["sd"])
+        sq = c[6].number_input("sq (seasonal MA)", 0, 2, DEFAULTS["sq"])
+
+# Build the data for the forecast
 first_year = (origin - pd.DateOffset(years=history_years)).year
 last_year = min((origin + pd.Timedelta(weeks=horizon)).year, pd.Timestamp.today().year)
 try:
@@ -65,7 +75,7 @@ with st.spinner("Training the model and forecasting ..."):
 if len(train) < m * max(sp, sd, sq) + p + 10:
     st.warning("Very little training data for these settings. Increase the training history.")
 
-# ---------- Key numbers ----------
+# Show the forecast metrics: number of training weeks, forecast for the last week, and mean absolute error
 m1, m2, m3 = st.columns(3)
 m1.metric("Training weeks", len(train))
 m2.metric(f"Forecast for week {result.index[-1].isocalendar().week}", f"{result['forecast'].iloc[-1]:.1%}")
@@ -77,8 +87,8 @@ if result["actual"].notna().all():
 else:
     m3.metric("Mean absolute error", "–", "forecast into the future", delta_color="off")
 
-# ---------- Animated plot ----------
-history = train["filling_level"].iloc[-104:] * 100           # last two years of training data
+# Animated plot of the forecast
+history = train["filling_level"].iloc[-104:] * 100           
 forecast = result["forecast"] * 100
 actual = result["actual"] * 100
 
@@ -86,7 +96,7 @@ actual = result["actual"] * 100
 fc_x = [history.index[-1]] + list(forecast.index)
 fc_y = [history.iloc[-1]] + list(forecast.values)
 
-# One frame per forecast week: the forecast line grows one week at a time (dynamic forecasting)
+# One frame per forecast week: the forecast line grows one week at a time 
 frames = [go.Frame(data=[go.Scatter(x=fc_x[:k + 1], y=fc_y[:k + 1])], traces=[2], name=str(k))
           for k in range(1, len(fc_x))]
 
@@ -120,7 +130,7 @@ fig.update_layout(
              args=[[str(k)], {"frame": {"duration": 0, "redraw": False}, "mode": "immediate"}])
         for k in range(1, len(fc_x))])],
 )
-fig.update_layout(margin=dict(l=10, r=10, t=60, b=110))     # room for the play button and slider
+fig.update_layout(margin=dict(l=10, r=10, t=60, b=110))     
 st.plotly_chart(fig)
 
 with st.expander("Forecast values and notes"):

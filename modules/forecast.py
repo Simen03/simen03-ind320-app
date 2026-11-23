@@ -26,7 +26,7 @@ def build_weekly(area_type, number, first_year, last_year, exog=()):
         weather = weekly_weather(area_label(area_type, number), range(first_year, last_year + 1))
         data = data.join(weather[weather_cols], how="left")
 
-    # Exchange rates: business days -> every day (last known rate) -> weekly mean
+    # Exchange rates: business days -> every day -> weekly mean
     currency_cols = [c for c in exog if c in ("EUR", "USD")]
     if currency_cols:
         rates = load_exchange_rates(f"{first_year}-01-01")

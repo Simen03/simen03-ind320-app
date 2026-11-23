@@ -23,7 +23,7 @@ RESERVOIR_VARS = {
     "filling_level": "Filling level",
 }
 
-# ---------- Local controls ----------
+# Controls
 with st.container(border=True):
     c1, c2 = st.columns(2)
     prop = c1.selectbox("Weather property", list(WEATHER_VARS),
@@ -37,7 +37,6 @@ with st.container(border=True):
                     help="How many weeks earlier the weather is compared with the reservoir data.")
 label, unit = WEATHER_VARS[prop]
 
-# ---------- Data ----------
 # Reservoir data for the selected area (weekly, Sunday dates)
 reservoir = select_area(load_reservoirs(start, end), area_type, number)[res_var]
 

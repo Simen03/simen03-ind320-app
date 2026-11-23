@@ -14,10 +14,12 @@ ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 WEATHER_VARS = {
     "temperature_2m": ("Temperature", "°C"),
     "precipitation": ("Precipitation", "mm"),
+    "snowfall": ("Snowfall", "cm"),
     "wind_speed_10m": ("Wind speed", "km/h"),
-    "relative_humidity_2m": ("Relative humidity", "%"),
+
 }
 HOURLY_VARS = list(WEATHER_VARS)
+SUMMARY_VARS = ["precipitation", "snowfall"]  # summed per week, the others averaged
 
 # Retrying session: open-meteo sometimes answers with temporary errors
 client = openmeteo_requests.Client(session=retry(requests.Session(), retries=5, backoff_factor=0.2))
@@ -71,5 +73,6 @@ def weekly_weather(region_id, years, n_locations=2):
     hourly = pd.concat([load_weather(region_id, year, n_locations) for year in years])
     hourly.index = hourly.index.tz_convert("Europe/Oslo").tz_localize(None)    # UTC -> Norwegian time
     weekly = hourly.resample("W-SUN").mean()
-    weekly["precipitation"] = hourly["precipitation"].resample("W-SUN").sum()
+    for var in SUMMARY_VARS:                                   # weekly totals for precipitation and snowfall
+        weekly[var] = hourly[var].resample("W-SUN").sum()
     return weekly
