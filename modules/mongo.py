@@ -2,7 +2,8 @@ import pandas as pd
 import streamlit as st
 from pymongo import MongoClient
 
-# Cache the MongoDB collection to avoid repeated connections. The MongoClient is created using the URI stored in Streamlit secrets.
+# Cache the MongoDB collection to avoid repeated connections. 
+# The MongoClient is created using the URI stored in Streamlit secrets.
 @st.cache_resource
 def get_collection():
     client = MongoClient(st.secrets["MONGO_uri"])

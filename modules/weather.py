@@ -9,7 +9,17 @@ from retry_requests import retry
 # Path to the sampled coordinates made in the notebook (works from both notebooks/ and the app root)
 COORDS_FILE = Path(__file__).resolve().parent.parent / "data" / "region_coords.csv"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
-HOURLY_VARS = ["temperature_2m", "precipitation", "wind_speed_10m", "relative_humidity_2m"]
+
+# Display name and unit for each weather variable, used in selectors and plot labels
+WEATHER_VARS = {
+    "temperature_2m": ("Temperature", "°C"),
+    "precipitation": ("Precipitation", "mm"),
+    "snowfall": ("Snowfall", "cm"),
+    "wind_speed_10m": ("Wind speed", "km/h"),
+
+}
+HOURLY_VARS = list(WEATHER_VARS)
+SUMMARY_VARS = ["precipitation", "snowfall"]  # summed per week, the others averaged
 
 # Retrying session: open-meteo sometimes answers with temporary errors
 client = openmeteo_requests.Client(session=retry(requests.Session(), retries=5, backoff_factor=0.2))
@@ -54,4 +64,15 @@ def download_weather(region_id, start, end, n_locations=10, coords_file=COORDS_F
 # Streamlit wrapper: downloads once per (region, year, n_locations) and keeps the result for 24 hours.
 @st.cache_data(ttl=24 * 3600, show_spinner="Downloading weather data from open-meteo ...")
 def load_weather(region_id, year, n_locations=10):
-    return download_weather(region_id, f"{year}-01-01", f"{year}-12-31", n_locations)
+    end = min(pd.Timestamp(f"{year}-12-31"), pd.Timestamp.today().normalize() - pd.Timedelta(days=6))
+    return download_weather(region_id, f"{year}-01-01", end.strftime("%Y-%m-%d"), n_locations)
+
+def weekly_weather(region_id, years, n_locations=2):
+    """Hourly weather for several years -> weekly values in Norwegian time, weeks ending on Sunday
+    (same time axis as Magasinstatistikk). Precipitation is summed per week, the other properties averaged."""
+    hourly = pd.concat([load_weather(region_id, year, n_locations) for year in years])
+    hourly.index = hourly.index.tz_convert("Europe/Oslo").tz_localize(None)    # UTC -> Norwegian time
+    weekly = hourly.resample("W-SUN").mean()
+    for var in SUMMARY_VARS:                                   # weekly totals for precipitation and snowfall
+        weekly[var] = hourly[var].resample("W-SUN").sum()
+    return weekly

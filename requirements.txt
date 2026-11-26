@@ -1,12 +1,15 @@
 streamlit
 pandas
 numpy
-matplotlib
 requests
 pymongo
-cassandra-driver
 scipy
 statsmodels
 scikit-learn
 openmeteo-requests
 retry-requests
+plotly
+folium
+streamlit-folium
+shapely
+river

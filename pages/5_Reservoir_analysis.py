@@ -1,17 +1,17 @@
 import streamlit as st
 
 from modules.analysis import spectrogram_plot, stl_plot
-from modules.controls import area_label, region_selector, sidebar_controls
+from modules.controls import area_label, get_selection
 from modules.NVE_API import select_area
 from modules.reservoir_data import load_reservoirs
+from modules.style import page_header
 
-st.title("Reservoir analysis")
-st.write("Seasonal-trend decomposition (STL) and spectrogram of the filling level. "
-         "Period, area type and area are set in the sidebar.")
+page_header("Reservoir analysis", "Anomalies",
+            "Seasonal-trend decomposition (STL) and spectrogram of the filling level. "
+            "Period, area type and area are set in the sidebar.")
 
-# Global controls (shared with the other pages)
-start, end, area_type = sidebar_controls()
-number = region_selector(area_type)
+# Global selections from the sidebar or the map (shared with the other pages)
+start, end, area_type, number = get_selection()
 name = area_label(area_type, number)
 
 # Weekly filling level for the chosen area and interval
@@ -36,11 +36,11 @@ with tab_stl:
                       help="Odd number larger than the period (52 weeks). Larger values give a smoother trend.")
     robust = c3.checkbox("Robust", value=True,
                          help="Down-weights unusual weeks so they do not distort trend and season.")
-    st.pyplot(stl_plot(fill, seasonal=seasonal, trend=trend, robust=robust))
+    st.plotly_chart(stl_plot(fill, seasonal=seasonal, trend=trend, robust=robust))
 
 with tab_spec:
     c1, c2 = st.columns(2)
     window = c1.slider("Window length (weeks)", 26, min(260, len(fill)), 104)
     overlap = c2.slider("Window overlap (weeks)", 0, window - 1, min(78, window - 1))
-    st.pyplot(spectrogram_plot(fill, window_length=window, overlap=overlap))
-    st.caption("The bright band at 1 cycle per year is the yearly filling/emptying cycle of the reservoirs.")
+    st.plotly_chart(spectrogram_plot(fill, window_length=window, overlap=overlap))
+    st.caption("The dark band at 1 cycle per year is the yearly filling/emptying cycle of the reservoirs.")
